@@ -1,0 +1,190 @@
+"""ML Model Selection Agent - Streamlit dashboard.   Run:  streamlit run app.py"""
+import sys
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+# Guard: this file must be started with `streamlit run app.py`, not `python app.py`.
+from streamlit.runtime.scriptrunner import get_script_run_ctx  # noqa: E402
+
+if get_script_run_ctx() is None:
+    print("\nThis is a Streamlit app. Start it with:\n\n    streamlit run app.py\n")
+    sys.exit(0)
+
+from modules.chatbot import HELP, answer
+from modules.dataset_analyzer import analyze_dataset, load_csv
+from modules.model_evaluator import HAS_XGB, evaluate_clustering, evaluate_supervised
+from modules.prolog_connector import PrologEngine
+from modules.recommendation_engine import recommend, summary_text
+from utils import visualizations as viz
+
+st.set_page_config(page_title="ML Model Selection Agent", page_icon="🤖", layout="wide")
+
+
+@st.cache_resource
+def get_engine():
+    return PrologEngine()
+
+
+try:
+    engine = get_engine()
+except Exception as exc:  # noqa: BLE001
+    st.error(f"Could not start SWI-Prolog: {exc}")
+    st.stop()
+
+ss = st.session_state
+for key, default in {"df": None, "info": None, "rec": None, "chat": [], "eval": None}.items():
+    ss.setdefault(key, default)
+
+# ------------------------------------------------------------------ sidebar
+st.sidebar.title("🤖 ML Model Selection Agent")
+page = st.sidebar.radio("Page", ["Dataset Analyzer", "AI Recommender", "Ask AI", "Comparison"])
+st.sidebar.caption(f"Prolog backend: `{engine.backend}`")
+
+
+def refresh_analysis():
+    """Re-run analysis + Prolog reasoning from current sidebar settings."""
+    if ss.df is None:
+        return
+    ss.info = analyze_dataset(ss.df, ss.target if ss.target != "(none - clustering)" else None,
+                              ss.problem_override)
+    ss.rec = recommend(engine, ss.info, ss.need_interp, ss.nonlinear_override)
+    ss.eval = None
+
+
+# ------------------------------------------------------------------ page 1
+if page == "Dataset Analyzer":
+    st.title("📊 Dataset Analyzer")
+    c1, c2 = st.columns([2, 1])
+    upload = c1.file_uploader("Upload a CSV dataset", type="csv")
+    if c2.button("Load sample (diabetes)"):
+        ss.df = load_csv("datasets/sample_dataset.csv")
+        ss.target_default = "DiabetesStatus"
+    if c2.button("Load sample (house prices)"):
+        ss.df = load_csv("datasets/sample_regression.csv")
+        ss.target_default = "Price"
+    if upload is not None:
+        ss.df = load_csv(upload)
+        ss.target_default = ss.df.columns[-1]
+
+    if ss.df is None:
+        st.info("Upload a CSV file or load a sample dataset to begin.")
+        st.stop()
+    df = ss.df
+    if df is None:  # safety net
+        raise SystemExit
+    options = list(df.columns) + ["(none - clustering)"]
+    default = ss.get("target_default", df.columns[-1])
+    s1, s2, s3, s4 = st.columns(4)
+    s1.selectbox("Target column", options, index=options.index(default) if default in options else 0,
+                 key="target", on_change=refresh_analysis)
+    s2.selectbox("Problem type", ["auto", "classification", "regression", "clustering"],
+                 key="problem_override", on_change=refresh_analysis)
+    s3.selectbox("Non-linear relationships?", ["auto", "yes", "no"],
+                 key="nonlinear_override", on_change=refresh_analysis)
+    s4.checkbox("I need an interpretable model", key="need_interp", on_change=refresh_analysis)
+    refresh_analysis()
+    info = ss.info
+
+    m = st.columns(5)
+    m[0].metric("Rows", f"{info['rows']:,}")
+    m[1].metric("Columns", info["columns"])
+    m[2].metric("Problem", info["problem_type"].title())
+    m[3].metric("Classes", info["n_classes"] or "-")
+    m[4].metric("Missing", f"{info['missing_pct']}%")
+
+    st.subheader("Preview")
+    st.dataframe(df.head(20))
+
+    a, b = st.columns(2)
+    with a:
+        st.subheader("Characteristics")
+        st.write(f"- Dataset size: **{info['size']}**\n"
+                 f"- Features: **{info['n_features']}** "
+                 f"({len(info['numeric_columns'])} numeric, {len(info['categorical_columns'])} categorical)\n"
+                 f"- Duplicate rows: **{info['duplicate_rows']}**\n"
+                 f"- Class imbalance: **{'yes' if info['imbalanced'] else 'no'}**\n"
+                 f"- ID-like columns ignored: **{', '.join(info['id_columns']) or 'none'}**")
+        st.subheader("Prolog facts sent")
+        st.code("\n".join(f"{k}({v})." for k, v in ss.rec["facts"].items()), language="prolog")
+    with b:
+        if info["class_distribution"]:
+            st.pyplot(viz.class_distribution(info["class_distribution"], info["target"]))
+        if info["missing_by_col"]:
+            st.pyplot(viz.missing_values(info["missing_by_col"]))
+
+# ------------------------------------------------------------------ page 2
+elif page == "AI Recommender":
+    st.title("🧠 AI Recommender")
+    if ss.rec is None:
+        st.info("Analyze a dataset first (Dataset Analyzer page).")
+        st.stop()
+    info, rec = ss.info, ss.rec
+    st.markdown(summary_text(info, rec))
+    for adv in rec["advice"]:
+        st.warning(adv)
+    st.pyplot(viz.rule_scores(rec["results"]))
+    st.subheader("Ranked algorithms")
+    for r in rec["results"]:
+        icon = {"Recommended": "🟢", "Suitable": "🔵", "Possible": "⚪"}[r["label"]]
+        with st.expander(f"{icon} #{r['rank']} {r['name']} - {r['label']} (score {r['score']})",
+                         expanded=r["rank"] <= 2):
+            st.write(r["explanation"])
+            st.markdown("**Why (Prolog rules that fired):**")
+            for t in r["reasons"]:
+                st.markdown(f"- {t}")
+
+# ------------------------------------------------------------------ page 3
+elif page == "Ask AI":
+    st.title("💬 Ask AI")
+    with st.expander("Example questions"):
+        st.markdown(HELP)
+    for role, msg in ss.chat:
+        st.chat_message(role).markdown(msg)
+    q = st.chat_input("Ask about ML algorithms...")
+    if q:
+        reply = answer(engine, q, ss.rec, ss.info)
+        ss.chat += [("user", q), ("assistant", reply)]
+        st.chat_message("user").markdown(q)
+        st.chat_message("assistant").markdown(reply)
+
+# ------------------------------------------------------------------ page 4
+else:
+    st.title("⚖️ Comparison & Model Testing")
+    if ss.rec is None:
+        st.info("Analyze a dataset first (Dataset Analyzer page).")
+        st.stop()
+    info, rec = ss.info, ss.rec
+    st.caption("Trains the top-ranked algorithms with 5-fold cross-validation. "
+               "This is the real test - Prolog scores are only heuristics.")
+    if not HAS_XGB:
+        st.caption("XGBoost is not installed; it will be skipped (`pip install xgboost`).")
+    if info["problem_type"] == "clustering":
+        if st.button("Run K-Means for k = 2..8"):
+            with st.spinner("Clustering..."):
+                ss.eval = ("cluster", evaluate_clustering(ss.df, info))
+    else:
+        names = [r["algorithm"] for r in rec["results"]]
+        chosen = st.multiselect("Algorithms to test", names, default=names[:5],
+                                format_func=lambda a: next(r["name"] for r in rec["results"] if r["algorithm"] == a))
+        if st.button("Train and compare") and chosen:
+            with st.spinner("Training models..."):
+                try:
+                    ss.eval = ("supervised",) + evaluate_supervised(ss.df, info, chosen)
+                except Exception as exc:  # noqa: BLE001
+                    st.error(str(exc))
+    if ss.eval:
+        if ss.eval[0] == "cluster":
+            st.dataframe(ss.eval[1])
+            st.pyplot(viz.silhouette_curve(ss.eval[1]))
+        else:
+            _, table, note = ss.eval
+            if note:
+                st.caption(note)
+            st.dataframe(table)
+            metric = "F1 (weighted)" if info["problem_type"] == "classification" else "R2"
+            if metric in table:
+                st.pyplot(viz.metric_bars(table, metric))
