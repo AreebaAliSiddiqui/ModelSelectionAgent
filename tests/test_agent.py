@@ -80,6 +80,27 @@ def test_prolog_ranking_is_sorted():
     assert top == rec["results"][0]["algorithm"]
 
 
+def test_excluded_and_why_not_rules():
+    df = pd.read_csv(ROOT / "datasets/sample_dataset.csv")
+    recommend(engine, analyze_dataset(df, "DiabetesStatus"))
+    reason = engine.one("excluded(kmeans, R)", "R")
+    assert reason and "does not support classification" in reason
+    assert engine.one("excluded(random_forest, R)", "R") is None
+
+
+def test_bonus_penalty_and_gap_rules():
+    df = pd.read_csv(ROOT / "datasets/sample_dataset.csv")
+    rec = recommend(engine, analyze_dataset(df, "DiabetesStatus"))
+    top = rec["results"][0]["algorithm"]
+    assert engine.one("top_algorithm(A)", "A") == top
+    assert engine.one(f"points_behind_top({top}, G)", "G") == 0
+    last = rec["results"][-1]
+    gap = engine.one(f"points_behind_top({last['algorithm']}, G)", "G")
+    assert gap == rec["results"][0]["score"] - last["score"]
+    assert engine.solve(f"bonus({top}, P, T)", ["P", "T"])
+    assert engine.solve(f"missing_vs_top({top}, P, T)", ["P", "T"]) == []
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

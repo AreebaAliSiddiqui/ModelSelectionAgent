@@ -104,6 +104,39 @@ nth_rank([_|T], N, Rank, S, A) :-
     N1 is N + 1,
     nth_rank(T, N1, Rank, S, A).
 
+% ---- Why / why not ----------------------------------------
+% top_algorithm(-Best): the algorithm ranked #1
+top_algorithm(Best) :- ranked([_-Best|_]).
+
+% excluded(?A, -Reason): A cannot be used for the current problem type
+excluded(A, Reason) :-
+    algorithm(A), problem_type(P),
+    \+ supports(A, P),
+    findall(T, supports(A, T), Ts),
+    atomic_list_concat(Ts, ', ', Supported),
+    format(atom(Reason),
+           'Not a candidate: it does not support ~w problems (it supports: ~w).',
+           [P, Supported]).
+
+% bonus/3 and penalty/3: the reason/3 rules that add or remove points
+bonus(A, Pts, Text)   :- reason(A, Pts, Text), Pts > 0.
+penalty(A, Pts, Text) :- reason(A, Pts, Text), Pts < 0.
+
+% missing_vs_top(+A, -Pts, -Text): positive reasons the #1 algorithm has
+% that A does not have (uses negation as failure)
+missing_vs_top(A, Pts, Text) :-
+    candidate(A),
+    top_algorithm(Best), A \== Best,
+    reason(Best, Pts, Text), Pts > 0,
+    \+ reason(A, _, Text).
+
+% points_behind_top(+A, -Gap): how many points A is behind the #1 algorithm
+points_behind_top(A, Gap) :-
+    top_algorithm(Best),
+    score(Best, BestScore),
+    score(A, Score),
+    Gap is BestScore - Score.
+
 % ---- Pre-processing / strategy advice ---------------------
 advice('Missing values detected: impute (median/mode) or use XGBoost, which handles them natively.') :-
     has_missing_values(yes).
