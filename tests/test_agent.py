@@ -9,7 +9,7 @@ import pandas as pd
 from modules.chatbot import answer
 from modules.dataset_analyzer import analyze_dataset
 from modules.prolog_connector import PrologEngine
-from modules.recommendation_engine import recommend
+from modules.recommendation_engine import all_algorithms, explain_choice, recommend
 
 ROOT = Path(__file__).resolve().parent.parent
 engine = PrologEngine()
@@ -99,6 +99,27 @@ def test_bonus_penalty_and_gap_rules():
     assert gap == rec["results"][0]["score"] - last["score"]
     assert engine.solve(f"bonus({top}, P, T)", ["P", "T"])
     assert engine.solve(f"missing_vs_top({top}, P, T)", ["P", "T"]) == []
+
+
+def test_explain_choice():
+    df = pd.read_csv(ROOT / "datasets/sample_dataset.csv")
+    rec = recommend(engine, analyze_dataset(df, "DiabetesStatus"))
+    assert "kmeans" in all_algorithms(engine)
+    out = explain_choice(engine, rec, "kmeans")
+    assert out["status"] == "excluded" and "classification" in out["excluded_reason"]
+    top = rec["results"][0]["algorithm"]
+    best = explain_choice(engine, rec, top)
+    assert best["status"] == "candidate" and best["rank"] == 1 and best["gained"]
+    assert best["behind"] == 0 and best["missing"] == []
+    last = explain_choice(engine, rec, rec["results"][-1]["algorithm"])
+    assert last["rank"] == len(rec["results"]) and last["behind"] >= 0
+
+
+def test_chatbot_explains_excluded_algorithm():
+    df = pd.read_csv(ROOT / "datasets/sample_dataset.csv")
+    info = analyze_dataset(df, "DiabetesStatus")
+    rec = recommend(engine, info)
+    assert "does not support classification" in answer(engine, "Why is K-Means recommended?", rec, info)
 
 
 if __name__ == "__main__":

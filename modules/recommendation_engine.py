@@ -42,6 +42,51 @@ def recommend(engine, info, need_interpretable=False, nonlinear_override="auto")
     return {"facts": facts, "results": results, "advice": advice, "strategy": strategy}
 
 
+def all_algorithms(engine):
+    """Every algorithm in the Prolog knowledge base (candidates and excluded)."""
+    return [row[0] for row in engine.solve("algorithm(A)", ["A"])]
+
+
+def _unique(rows):
+    """Drop duplicate (points, text) pairs but keep the order."""
+    seen, out = set(), []
+    for pts, text in rows:
+        if (pts, text) not in seen:
+            seen.add((pts, text))
+            out.append((pts, text))
+    return out
+
+
+def explain_choice(engine, rec, algo):
+    """Why is `algo` ranked where it is - or why can it not be used at all?
+
+    Everything comes from Prolog: excluded/2, reason/3 (split into points
+    gained and lost), missing_vs_top/3 and points_behind_top/2.
+    """
+    if algo not in all_algorithms(engine):
+        raise ValueError(f"Unknown algorithm: {algo}")
+
+    out = {"algorithm": algo, "name": pretty(algo), "status": "candidate",
+           "rank": None, "score": None, "gained": [], "lost": [],
+           "missing": [], "behind": None, "excluded_reason": None}
+
+    excluded = engine.one(f"excluded({algo}, R)", "R")
+    if excluded:
+        out["status"] = "excluded"
+        out["excluded_reason"] = excluded
+        return out
+
+    for r in rec["results"]:
+        if r["algorithm"] == algo:
+            out["rank"], out["score"] = r["rank"], r["score"]
+    rows = _unique(engine.solve(f"reason({algo}, P, T)", ["P", "T"]))
+    out["gained"] = [(p, t) for p, t in rows if p > 0]
+    out["lost"] = [(p, t) for p, t in rows if p < 0]
+    out["missing"] = _unique(engine.solve(f"missing_vs_top({algo}, P, T)", ["P", "T"]))
+    out["behind"] = engine.one(f"points_behind_top({algo}, G)", "G")
+    return out
+
+
 def summary_text(info, rec) -> str:
     """Human-readable agent answer."""
     top = rec["results"][:4]

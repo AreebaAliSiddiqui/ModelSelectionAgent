@@ -103,7 +103,8 @@ def answer(engine, question: str, rec=None, info=None) -> str:
                     bullets = "\n".join(f"- {t}" for t in r["reasons"])
                     return (f"**{r['name']}** is ranked #{r['rank']} (score {r['score']}) for your dataset:\n"
                             f"{bullets}")
-            return f"{pretty(a)} is not a candidate for your current problem type."
+            reason = engine.one(f"excluded({a},R)", "R")
+            return f"**{pretty(a)}** - {reason or 'it is not in the current ranking.'}"
         return (f"{engine.one(f'explain({a},E)', 'E')}\n\n(Analyze a dataset first to get "
                 "dataset-specific reasons.)")
 

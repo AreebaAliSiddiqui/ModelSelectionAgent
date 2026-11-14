@@ -18,7 +18,7 @@ from modules.chatbot import HELP, answer
 from modules.dataset_analyzer import analyze_dataset, load_csv
 from modules.model_evaluator import HAS_XGB, evaluate_clustering, evaluate_supervised
 from modules.prolog_connector import PrologEngine
-from modules.recommendation_engine import recommend, summary_text
+from modules.recommendation_engine import all_algorithms, explain_choice, pretty, recommend, summary_text
 from utils import visualizations as viz
 
 st.set_page_config(page_title="ML Model Selection Agent", page_icon="🤖", layout="wide")
@@ -136,6 +136,33 @@ elif page == "AI Recommender":
             st.markdown("**Why (Prolog rules that fired):**")
             for t in r["reasons"]:
                 st.markdown(f"- {t}")
+
+    st.subheader("🔍 Why / why not?")
+    st.caption("Pick any algorithm - even one that was ruled out - and see which Prolog rules "
+               "gave it points, which took points away, and what the top choice has that it lacks.")
+    choice = st.selectbox("Algorithm", all_algorithms(engine), format_func=pretty)
+    d = explain_choice(engine, rec, choice)
+    if d["status"] == "excluded":
+        st.error(f"**{d['name']}** - {d['excluded_reason']}")
+    else:
+        if d["rank"] == 1:
+            st.success(f"**{d['name']}** is the top choice (score {d['score']}).")
+        else:
+            st.info(f"**{d['name']}** is ranked #{d['rank']} (score {d['score']}), "
+                    f"{d['behind']} point(s) behind the top choice.")
+        g, l = st.columns(2)
+        g.markdown("**✅ Points gained**")
+        for pts, text in d["gained"]:
+            g.markdown(f"- **+{pts}** {text}")
+        l.markdown("**⚠️ Points lost**")
+        for pts, text in d["lost"]:
+            l.markdown(f"- **{pts}** {text}")
+        if not d["lost"]:
+            l.markdown("- none")
+        if d["missing"]:
+            st.markdown("**What the top choice has that this one lacks:**")
+            for pts, text in d["missing"]:
+                st.markdown(f"- +{pts} {text}")
 
 # ------------------------------------------------------------------ page 3
 elif page == "Ask AI":
