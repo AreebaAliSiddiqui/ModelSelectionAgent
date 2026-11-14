@@ -19,16 +19,20 @@ pre-processing advice -> dashboard / chatbot.
 If PySWIP cannot load, the connector automatically falls back to calling `swipl` directly.
 
 ## Pages
-- **Dataset Analyzer** - upload CSV, choose target, see stats, charts and the Prolog facts sent.
-- **AI Recommender** - ranked algorithms, reasons that fired, advice (missing values, imbalance...).
+- **Dataset Analyzer** - upload CSV, choose target, see stats, charts, the Prolog facts sent and the top pick.
+- **AI Recommender** - ranked algorithms, reasons that fired, advice, a **Why / why not?** panel for any
+  algorithm (even ruled-out ones) and downloads of a Markdown report and a CSV ranking.
 - **Ask AI** - chatbot; every answer comes from Prolog queries.
+- **Prolog Explorer** - run your own Prolog queries and read the `.pl` knowledge base files.
 - **Comparison** - 5-fold cross-validation of the recommended models (or K-Means silhouette).
+
+See `USER_GUIDE.md` for a step-by-step walkthrough.
 
 ## Prolog files
 | File | Content |
 |---|---|
 | `knowledge_base.pl` | algorithms, `supports/2`, `property/2`, `recommend/2`, `best_for_*` |
-| `selection_rules.pl` | dynamic dataset facts, `reason/3`, `score/2`, `ranked/1`, `advice/1` |
+| `selection_rules.pl` | dynamic dataset facts, `reason/3`, `score/2`, recursive `sum_points/2`, `ranked/1`, `ranked_row/3`, why / why-not rules (`excluded/2`, `bonus/3`, `penalty/3`, `missing_vs_top/3`), `advice/1` |
 | `explanations.pl` | `explain/2`, `pros/2`, `cons/2` |
 
 Try directly: `swipl prolog/load.pl` then `?- recommend(A, classification).`
