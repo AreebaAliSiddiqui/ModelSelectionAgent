@@ -61,20 +61,48 @@ reason(A, 1, 'Fast, simple baseline to start with') :-
     property(A, baseline), candidate(A).
 
 % ---- Score and ranking ------------------------------------
+% sum_points(+Points, -Total): recursive sum of a list of integers
+%   sum_points([], 0).
+%   sum_points([3,2,-1], T)  gives  T = 4
+sum_points([], 0).
+sum_points([P|Ps], Total) :-
+    sum_points(Ps, Rest),
+    Total is P + Rest.
+
 score(A, Score) :-
     candidate(A),
     findall(P, reason(A, P, _), Ps),
-    sum_list(Ps, Score).
+    sum_points(Ps, Score).
 
 reasons(A, Texts) :-
     findall(T, reason(A, _, T), Texts0),
     list_to_set(Texts0, Texts).
 
-% ranked(-List): Score-Algorithm pairs, best first
+% ranked(-List): Score-Algorithm pairs, best first.
+% Ties are broken alphabetically, so the order is always the same.
+% (Scores are negated so that msort/2 puts the highest score first.)
 ranked(Sorted) :-
-    findall(S-A, score(A, S), Pairs),
-    keysort(Pairs, Asc),
-    reverse(Asc, Sorted).
+    findall(NegScore-A, (score(A, S), NegScore is -S), Negated),
+    msort(Negated, NegSorted),
+    restore_scores(NegSorted, Sorted).
+
+% restore_scores(+NegPairs, -Pairs): recursively flips -Score back to Score
+restore_scores([], []).
+restore_scores([NegScore-A|T], [S-A|T2]) :-
+    S is -NegScore,
+    restore_scores(T, T2).
+
+% ranked_row(?Rank, ?Algorithm, ?Score): one solution per ranked algorithm,
+% e.g.  ?- ranked_row(1, A, S).  gives the top choice.
+ranked_row(Rank, A, S) :-
+    ranked(Sorted),
+    nth_rank(Sorted, 1, Rank, S, A).
+
+% nth_rank(+Pairs, +Position, ?Rank, ?Score, ?Algorithm): walks down the list
+nth_rank([S-A|_], N, N, S, A).
+nth_rank([_|T], N, Rank, S, A) :-
+    N1 is N + 1,
+    nth_rank(T, N1, Rank, S, A).
 
 % ---- Pre-processing / strategy advice ---------------------
 advice('Missing values detected: impute (median/mode) or use XGBoost, which handles them natively.') :-

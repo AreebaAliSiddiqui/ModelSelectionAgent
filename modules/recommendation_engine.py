@@ -23,11 +23,11 @@ def recommend(engine, info, need_interpretable=False, nonlinear_override="auto")
     facts = to_prolog_facts(info, need_interpretable, nonlinear_override)
     engine.set_facts(facts)
 
-    rows = engine.solve("score(A, S)", ["A", "S"])
-    rows.sort(key=lambda r: (-r[1], r[0]))
+    # Prolog does the ranking (ranked_row/3); Python only formats the answer.
+    rows = engine.solve("ranked_row(Rank, A, S)", ["Rank", "A", "S"])
 
     results = []
-    for rank, (algo, score) in enumerate(rows, start=1):
+    for rank, algo, score in rows:
         reasons = engine.one(f"reasons({algo}, R)", "R") or []
         explanation = engine.one(f"explain({algo}, E)", "E") or ""
         label = "Recommended" if rank == 1 else ("Suitable" if rank <= 4 else "Possible")

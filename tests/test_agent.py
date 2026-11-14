@@ -64,6 +64,22 @@ def test_chatbot():
     assert "Strengths" in answer(engine, "What is the difference between SVM and KNN?")
 
 
+def test_recursive_sum_points():
+    assert engine.one("sum_points([3,2,-1], S)", "S") == 4
+    assert engine.one("sum_points([], S)", "S") == 0
+
+
+def test_prolog_ranking_is_sorted():
+    df = pd.read_csv(ROOT / "datasets/sample_dataset.csv")
+    rec = recommend(engine, analyze_dataset(df, "DiabetesStatus"))
+    ranks = [r["rank"] for r in rec["results"]]
+    scores = [r["score"] for r in rec["results"]]
+    assert ranks == list(range(1, len(ranks) + 1))
+    assert scores == sorted(scores, reverse=True)
+    top = engine.one("ranked_row(1, A, S)", "A")
+    assert top == rec["results"][0]["algorithm"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
