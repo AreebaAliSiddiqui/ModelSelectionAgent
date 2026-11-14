@@ -25,6 +25,17 @@ from utils import visualizations as viz
 
 st.set_page_config(page_title="ML Model Selection Agent", page_icon="🤖", layout="wide")
 
+# Let long metric values (e.g. "Classification") wrap instead of ending in "..."
+st.markdown(
+    """
+    <style>
+    [data-testid="stMetricValue"] { font-size: 1.7rem; }
+    [data-testid="stMetricValue"] > div { overflow: visible; text-overflow: clip; white-space: normal; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 @st.cache_resource
 def get_engine():
@@ -88,7 +99,9 @@ if page == "Dataset Analyzer":
                  key="problem_override", on_change=refresh_analysis)
     s3.selectbox("Non-linear relationships?", ["auto", "yes", "no"],
                  key="nonlinear_override", on_change=refresh_analysis)
-    s4.checkbox("I need an interpretable model", key="need_interp", on_change=refresh_analysis)
+    s4.markdown("<div style='height:1.9rem'></div>", unsafe_allow_html=True)  # align with the select boxes
+    s4.checkbox("Interpretable model", key="need_interp", on_change=refresh_analysis,
+                help="Tick this if you need a model that is easy to explain (decision tree, logistic regression...).")
     refresh_analysis()
     info = ss.info
 
@@ -98,6 +111,11 @@ if page == "Dataset Analyzer":
     m[2].metric("Problem", info["problem_type"].title())
     m[3].metric("Classes", info["n_classes"] or "-")
     m[4].metric("Missing", f"{info['missing_pct']}%")
+
+    top = ss.rec["results"][0] if ss.rec["results"] else None
+    if top:
+        st.success(f"🧠 Top pick for this dataset: **{top['name']}** (score {top['score']}). "
+                   "Open **AI Recommender** for the full ranking and the reasons.")
 
     st.subheader("Preview")
     st.dataframe(df.head(20))

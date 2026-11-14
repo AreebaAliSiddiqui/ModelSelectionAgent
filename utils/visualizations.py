@@ -5,24 +5,36 @@ import matplotlib.pyplot as plt
 
 BLUE, GREEN, GREY = "#3b6fd4", "#2e9e6b", "#8a94a6"
 
+# Transparent figures with mid-grey text stay readable on both the light and
+# the dark Streamlit theme (a white chart box looked out of place in dark mode).
+TEXT = "#7d8590"
+plt.rcParams["savefig.transparent"] = True
+
 
 def _finish(fig, ax, title):
-    ax.set_title(title, fontsize=11, weight="bold")
-    for s in ("top", "right"):
-        ax.spines[s].set_visible(False)
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    ax.set_title(title, fontsize=10, weight="bold", color=TEXT)
+    ax.tick_params(colors=TEXT, labelsize=8)
+    ax.xaxis.label.set_color(TEXT)
+    ax.yaxis.label.set_color(TEXT)
+    for name, spine in ax.spines.items():
+        spine.set_color(TEXT)
+        if name in ("top", "right"):
+            spine.set_visible(False)
     fig.tight_layout()
     return fig
 
 
 def class_distribution(dist: dict, target: str):
-    fig, ax = plt.subplots(figsize=(4.5, 3))
+    fig, ax = plt.subplots(figsize=(4, 2.6))
     ax.bar([str(k) for k in dist], list(dist.values()), color=BLUE)
     ax.set_ylabel("Rows")
     return _finish(fig, ax, f"Class distribution: {target}")
 
 
 def missing_values(missing: dict):
-    fig, ax = plt.subplots(figsize=(4.5, 3))
+    fig, ax = plt.subplots(figsize=(4, 2.6))
     ax.barh(list(missing)[::-1], list(missing.values())[::-1], color="#d9822b")
     ax.set_xlabel("Missing cells")
     return _finish(fig, ax, "Missing values by column")
