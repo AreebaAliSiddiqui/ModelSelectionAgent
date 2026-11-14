@@ -10,6 +10,7 @@ from modules.chatbot import answer
 from modules.dataset_analyzer import analyze_dataset
 from modules.explorer import EXAMPLES, run_query, validate_query
 from modules.prolog_connector import PrologEngine
+from modules.report import build_report, ranking_csv
 from modules.recommendation_engine import all_algorithms, explain_choice, recommend
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,6 +140,21 @@ def test_explorer_runs_queries():
     assert res["columns"] == ["A"] and ["random_forest"] in res["rows"]
     assert run_query(engine, "supports(svm, classification)")["answer"] is True
     assert run_query(engine, "supports(kmeans, classification)")["answer"] is False
+
+
+def test_report_and_csv():
+    df = pd.read_csv(ROOT / "datasets/sample_dataset.csv")
+    info = analyze_dataset(df, "DiabetesStatus")
+    rec = recommend(engine, info)
+    text = build_report(info, rec)
+    top = rec["results"][0]["name"]
+    assert "## Ranked algorithms" in text and top in text and "problem_type(classification)." in text
+    assert "Measured results are not included" in text
+    table = pd.DataFrame({"Algorithm": ["Random Forest"], "F1 (weighted)": [0.75]})
+    assert "0.7500" in build_report(info, rec, ("supervised", table, ""))
+    csv = ranking_csv(rec)
+    assert csv.splitlines()[0] == "Rank,Algorithm,Score,Verdict,Reasons"
+    assert len(csv.splitlines()) == len(rec["results"]) + 1
 
 
 if __name__ == "__main__":

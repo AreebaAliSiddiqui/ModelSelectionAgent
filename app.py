@@ -19,6 +19,7 @@ from modules.dataset_analyzer import analyze_dataset, load_csv
 from modules.explorer import EXAMPLES, KB_FILES, read_kb_file, run_query
 from modules.model_evaluator import HAS_XGB, evaluate_clustering, evaluate_supervised
 from modules.prolog_connector import PrologEngine
+from modules.report import build_report, ranking_csv
 from modules.recommendation_engine import all_algorithms, explain_choice, pretty, recommend, summary_text
 from utils import visualizations as viz
 
@@ -129,6 +130,14 @@ elif page == "AI Recommender":
     for adv in rec["advice"]:
         st.warning(adv)
     st.pyplot(viz.rule_scores(rec["results"]))
+
+    d1, d2 = st.columns(2)
+    d1.download_button("⬇️ Download report (.md)", build_report(info, rec, ss.eval),
+                       file_name="model_selection_report.md", mime="text/markdown")
+    d2.download_button("⬇️ Download ranking (.csv)", ranking_csv(rec),
+                       file_name="algorithm_ranking.csv", mime="text/csv")
+    st.caption("Tip: run the Comparison page first and the report will also include the measured results.")
+
     st.subheader("Ranked algorithms")
     for r in rec["results"]:
         icon = {"Recommended": "🟢", "Suitable": "🔵", "Possible": "⚪"}[r["label"]]
