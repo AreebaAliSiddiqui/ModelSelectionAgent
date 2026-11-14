@@ -8,6 +8,7 @@ import pandas as pd
 
 from modules.chatbot import answer
 from modules.dataset_analyzer import analyze_dataset
+from modules.explorer import EXAMPLES, run_query, validate_query
 from modules.prolog_connector import PrologEngine
 from modules.recommendation_engine import all_algorithms, explain_choice, recommend
 
@@ -120,6 +121,24 @@ def test_chatbot_explains_excluded_algorithm():
     info = analyze_dataset(df, "DiabetesStatus")
     rec = recommend(engine, info)
     assert "does not support classification" in answer(engine, "Why is K-Means recommended?", rec, info)
+
+
+def test_explorer_rejects_unsafe_queries():
+    for bad in ["halt", "shell(dir)", "consult(x)", "recommend(A, B); halt", "assertz(algorithm(x))"]:
+        try:
+            validate_query(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"query should have been rejected: {bad}")
+    for query in EXAMPLES.values():
+        validate_query(query)
+
+
+def test_explorer_runs_queries():
+    res = run_query(engine, "recommend(A, classification)")
+    assert res["columns"] == ["A"] and ["random_forest"] in res["rows"]
+    assert run_query(engine, "supports(svm, classification)")["answer"] is True
+    assert run_query(engine, "supports(kmeans, classification)")["answer"] is False
 
 
 if __name__ == "__main__":

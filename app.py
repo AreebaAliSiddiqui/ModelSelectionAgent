@@ -16,6 +16,7 @@ if get_script_run_ctx() is None:
 
 from modules.chatbot import HELP, answer
 from modules.dataset_analyzer import analyze_dataset, load_csv
+from modules.explorer import EXAMPLES, KB_FILES, read_kb_file, run_query
 from modules.model_evaluator import HAS_XGB, evaluate_clustering, evaluate_supervised
 from modules.prolog_connector import PrologEngine
 from modules.recommendation_engine import all_algorithms, explain_choice, pretty, recommend, summary_text
@@ -38,10 +39,11 @@ except Exception as exc:  # noqa: BLE001
 ss = st.session_state
 for key, default in {"df": None, "info": None, "rec": None, "chat": [], "eval": None}.items():
     ss.setdefault(key, default)
+ss.setdefault("explorer_query", next(iter(EXAMPLES.values())))
 
 # ------------------------------------------------------------------ sidebar
 st.sidebar.title("🤖 ML Model Selection Agent")
-page = st.sidebar.radio("Page", ["Dataset Analyzer", "AI Recommender", "Ask AI", "Comparison"])
+page = st.sidebar.radio("Page", ["Dataset Analyzer", "AI Recommender", "Ask AI", "Prolog Explorer", "Comparison"])
 st.sidebar.caption(f"Prolog backend: `{engine.backend}`")
 
 
@@ -179,6 +181,43 @@ elif page == "Ask AI":
         st.chat_message("assistant").markdown(reply)
 
 # ------------------------------------------------------------------ page 4
+elif page == "Prolog Explorer":
+    st.title("🔬 Prolog Explorer")
+    st.caption("The agent's knowledge base is plain Prolog. Run your own queries or read the source files.")
+    tab_query, tab_kb = st.tabs(["Run a query", "Knowledge base files"])
+
+    with tab_query:
+        def _use_example():
+            ss.explorer_query = EXAMPLES[ss.explorer_example]
+
+        st.selectbox("Example queries", list(EXAMPLES), key="explorer_example", on_change=_use_example)
+        st.text_input("Prolog query (the final dot is optional)", key="explorer_query")
+        if ss.rec is None:
+            st.caption("No dataset analysed yet - queries that need dataset facts "
+                       "(score, ranked_row, penalty, excluded...) will return nothing.")
+        try:
+            result = run_query(engine, ss.explorer_query)
+        except ValueError as exc:
+            st.warning(str(exc))
+        except Exception as exc:  # noqa: BLE001
+            st.error(f"Prolog error: {exc}")
+        else:
+            st.code(f"?- {result['query']}.", language="prolog")
+            if not result["columns"]:
+                st.success("true.") if result["answer"] else st.error("false.")
+            elif not result["rows"]:
+                st.error("false. (no solutions)")
+            else:
+                st.dataframe(pd.DataFrame(result["rows"], columns=result["columns"]))
+                st.caption(f"{len(result['rows'])} solution(s)" +
+                           (" - list truncated" if result["truncated"] else ""))
+
+    with tab_kb:
+        for name, tab in zip(KB_FILES, st.tabs(KB_FILES)):
+            with tab:
+                st.code(read_kb_file(name), language="prolog")
+
+# ------------------------------------------------------------------ page 5
 else:
     st.title("⚖️ Comparison & Model Testing")
     if ss.rec is None:
