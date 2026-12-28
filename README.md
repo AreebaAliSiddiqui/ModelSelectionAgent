@@ -43,3 +43,7 @@ Try directly: `swipl prolog/load.pl` then `?- recommend(A, classification).`
 ## Extending
 Add a new algorithm = add `algorithm/1`, `supports/2`, `property/2`, `explain/2`, `pros/cons`
 facts (and an estimator in `model_evaluator.py`). Add a rule = add a `reason/3` clause.
+
+## Contributors 
+Abdullah Haroon 
+https://github.com/abdullahbajeer -Contributor
